@@ -42,6 +42,9 @@ jobs:
           print("version =", tag)
           EOF
 
+      - name: Go vet
+        run: go vet ./...
+
       # Existing build script: go tool mygo generate + mygo build,
       # output goes to dist/darwin-arm64/ (GitOwl.app + .dmg).
       # Ad-hoc signed, not notarized, same as a local build.
@@ -55,8 +58,3 @@ jobs:
         with:
           files: dist/darwin-arm64/*.dmg
           generate_release_notes: true
-
-      # Optional: gate releases on the test suite. It takes ~14 min
-      # headless (see README), so it is off by default.
-      # - name: Test
-      #   run: go test ./... -timeout 30m
