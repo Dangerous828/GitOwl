@@ -47,13 +47,17 @@ func TestOpenWorktreeInTools(t *testing.T) {
 	gittest.Write(t, filepath.Join(dir, "a.txt"), "a\n")
 	h.Commit(dir, "Initial")
 	h.open(dir)
+	h.u.term.start = (&terminalLog{}).start
 	h.click("Terminal")
+	if !h.u.term.open || h.u.term.session == nil {
+		t.Fatalf("Terminal did not open the panel: %+v", h.u.term)
+	}
 	h.click("Finder")
-	if len(l.got) != 2 || l.got[0] != (launch.Request{Tool: launch.Terminal, Path: dir}) || l.got[1] != (launch.Request{Tool: launch.Finder, Path: dir}) {
+	if len(l.got) != 1 || l.got[0] != (launch.Request{Tool: launch.Finder, Path: dir}) {
 		t.Fatalf("requests %+v", l.got)
 	}
 	h.click("Editor")
-	if len(l.got) != 2 || !h.u.set.open || h.u.set.state.Category != "general" {
+	if len(l.got) != 1 || !h.u.set.open || h.u.set.state.Category != "general" {
 		t.Fatalf("no editor: %+v open %v", l.got, h.u.set.open)
 	}
 	h.want("Editor", "None")
@@ -120,7 +124,10 @@ func TestLaunchFailureKeepsWork(t *testing.T) {
 	h.open(dir)
 	h.u.cm.message = "kept"
 	l.fail = errors.New("Unable to find application named 'Gone'")
-	h.click("Editor")
+	// A file is selected, so the toolbar opens the embedded editor; the
+	// external launch and its failure are checked here directly.
+	h.u.openInEditor("")
+	h.tt.Frame()
 	h.want("The app could not open it. Check that the app is still installed, or choose another editor in Settings.", "Unable to find application named 'Gone'")
 	if h.u.repo == nil || h.u.cm.message != "kept" {
 		t.Fatal("failure lost the repository or the message")

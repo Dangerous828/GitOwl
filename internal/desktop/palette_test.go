@@ -161,10 +161,13 @@ func TestPaletteShortcutsAndSharedCan(t *testing.T) {
 		t.Fatalf("editor %+v", l.got)
 	}
 
+	h.u.term.start = (&terminalLog{}).start
 	h.key(ui.Cmd|ui.Alt, ui.KeyT)
 	h.key(ui.Cmd|ui.Shift, ui.KeyR)
-	if len(l.got) < 3 || l.got[len(l.got)-2] != (launch.Request{Tool: launch.Terminal, Path: dir}) ||
-		l.got[len(l.got)-1] != (launch.Request{Tool: launch.Finder, Path: dir}) {
+	if !h.u.term.open {
+		t.Fatal("⌥⌘T did not open the terminal panel")
+	}
+	if len(l.got) != 2 || l.got[len(l.got)-1] != (launch.Request{Tool: launch.Finder, Path: dir}) {
 		t.Fatalf("terminal/finder %+v", l.got)
 	}
 
@@ -219,19 +222,28 @@ func TestChromePrintedKeysAndOldShortcutsDoNotRun(t *testing.T) {
 }
 
 func TestPaletteOneKeyPressRunsOnce(t *testing.T) {
-	h, l, _ := chromeLaunchRepo(t, 1280, 800)
+	h, _, _ := chromeLaunchRepo(t, 1280, 800)
+	log := &terminalLog{}
+	h.u.term.start = log.start
 	h.u.Do(ActionTerminal)
 	h.u.Do(ActionTerminal)
 	h.tt.Frame()
-	if len(l.got) != 1 {
-		t.Fatalf("Terminal ran %d times", len(l.got))
+	if len(log.made) != 1 || !h.u.term.open {
+		t.Fatalf("Terminal ran %d times, open %v", len(log.made), h.u.term.open)
 	}
 	h.u.lastActionAt = time.Time{}
 	h.u.Do(ActionTerminal)
 	h.u.Do(ActionTerminal)
 	h.tt.Frame()
-	if len(l.got) != 2 {
-		t.Fatalf("after the repeat window: %d", len(l.got))
+	if len(log.made) != 1 || h.u.term.open || !log.made[0].closed {
+		t.Fatalf("after the repeat window: made %d open %v", len(log.made), h.u.term.open)
+	}
+	h.u.lastActionAt = time.Time{}
+	h.u.Do(ActionTerminal)
+	h.u.Do(ActionTerminal)
+	h.tt.Frame()
+	if len(log.made) != 2 || !h.u.term.open {
+		t.Fatalf("reopen: made %d open %v", len(log.made), h.u.term.open)
 	}
 }
 

@@ -60,6 +60,8 @@ func (u *UI) switchTo(repo *workflow.Repository, snap workflow.Snapshot) {
 // resetRepositoryState clears per-repository UI state. Later features add
 // their own state here.
 func (u *UI) resetRepositoryState() {
+	u.term.closePanel()
+	u.editorPane = editorPane{}
 	u.resetWorkingTree()
 	u.cm = composer{}
 	u.resetAI()

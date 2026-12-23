@@ -5,6 +5,7 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -175,6 +176,11 @@ func (u *UI) chromeChangesList(c *ui.Context, tk kitTokens) {
 		u.chromeChangeRow(c, tk, r.change, w.chromeSel == i)
 	}).Fill()
 	list.Label(u.t("changesColumn"))
+	if left := w.flashNow(time.Now()); left > 0 {
+		// Ask for the next frame while the flash lasts, so the highlight
+		// clears without another input event.
+		c.AnimationFrame()
+	}
 	list.OnShortcut(0, ui.KeySpace, u.toggleSelected)
 	u.focusReturn(list, "changesList")
 	if list.Changed() && w.chromeSel >= 0 && w.chromeSel < len(rows) {
@@ -223,17 +229,27 @@ func (u *UI) chromeChangeRow(c *ui.Context, tk kitTokens, ch workflow.Change, se
 	if twoLine {
 		height = twoLineRowHeight
 	}
+	// A file just staged or unstaged is tinted fainter than the selected
+	// row, with the accent bar, until its flash expires.
+	flash := u.wt.flashKey == (changeKey{area: ch.Area, path: ch.Path}) && time.Now().Before(u.wt.flashUntil)
 	bg := ui.Color{}
-	if selected {
+	switch {
+	case flash:
+		bg = tk.accent.Alpha(.08)
+	case selected:
 		bg = tk.sel
 	}
 	row := ui.Row(c).FillWidth().MinWidth(0).Height(height).Padding(0, 10).Gap(10).
 		AlignItems(ui.Center).Background(bg).Radius(10)
-	if u.opts.Launch != nil || ch.Area == workflow.Unstaged {
-		row.ContextMenu(func(m *ui.Menu) { u.changeItems(m, ch) })
+	row.ContextMenu(func(m *ui.Menu) { u.changeItems(m, ch) })
+	if !missingInWorktree(ch) && row.RowDoubleClicked() {
+		if i, ok := u.wt.row(changeKey{area: ch.Area, path: ch.Path}); ok {
+			u.selectRow(i)
+		}
+		u.openEditorFile(ch.Path)
 	}
 	row.Children(func() {
-		if selected && u.wt.listFocused {
+		if flash || (selected && u.wt.listFocused) {
 			ui.Box(c).Width(2).FillHeight().Background(tk.accent).Shrink(0)
 		}
 		u.chromeStageBox(c, tk, ch)

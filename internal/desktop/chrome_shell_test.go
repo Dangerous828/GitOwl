@@ -237,14 +237,17 @@ func TestChromeCompactNavigationIsADrawer(t *testing.T) {
 
 func TestChromeEditorTerminalFinderActOnWorktree(t *testing.T) {
 	h, l, dir := chromeLaunchRepo(t, 1280, 800)
+	h.u.term.start = (&terminalLog{}).start
 	h.click("Terminal")
+	if !h.u.term.open || h.u.term.session == nil {
+		t.Fatalf("Terminal did not open the panel: %+v", h.u.term)
+	}
 	h.click("Finder")
-	if len(l.got) != 2 || l.got[0] != (launch.Request{Tool: launch.Terminal, Path: dir}) ||
-		l.got[1] != (launch.Request{Tool: launch.Finder, Path: dir}) {
+	if len(l.got) != 1 || l.got[0] != (launch.Request{Tool: launch.Finder, Path: dir}) {
 		t.Fatalf("requests %+v", l.got)
 	}
 	h.click("Editor")
-	if len(l.got) != 2 || !h.u.set.open || h.u.set.state.Category != "general" {
+	if len(l.got) != 1 || !h.u.set.open || h.u.set.state.Category != "general" {
 		t.Fatalf("no editor: %+v open %v", l.got, h.u.set.open)
 	}
 

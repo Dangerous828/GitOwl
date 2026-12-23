@@ -16,9 +16,10 @@ import (
 
 // Failures of opening something in another app, as notice codes.
 const (
-	codeLaunchFailed workflow.Code = "LaunchFailed"
-	codeFileMissing  workflow.Code = "FileMissing"
-	codeNoEditor     workflow.Code = "NoEditor"
+	codeLaunchFailed   workflow.Code = "LaunchFailed"
+	codeFileMissing    workflow.Code = "FileMissing"
+	codeNoEditor       workflow.Code = "NoEditor"
+	codeTerminalFailed workflow.Code = "TerminalFailed"
 )
 
 // worktreePath returns the absolute path of rel in the open worktree, ""
@@ -86,10 +87,6 @@ func (u *UI) openInEditor(rel string) {
 		return
 	}
 	u.launch(launch.Request{Tool: launch.Editor, App: e.Path, Path: u.worktreePath(rel)})
-}
-
-func (u *UI) openTerminal() {
-	u.launch(launch.Request{Tool: launch.Terminal, Path: u.worktreePath("")})
 }
 
 func (u *UI) showInFinder(rel string) {

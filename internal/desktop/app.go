@@ -117,6 +117,8 @@ type UI struct {
 	rev             revertUIState
 	cmp             compareState
 	stv             stashView
+	term            terminalPanel
+	editorPane      editorPane
 	// copyPending is text to write to the clipboard on the next frame,
 	// after a menu item that has no drawing context.
 	copyPending string
@@ -128,6 +130,7 @@ type UI struct {
 	lastActionAt time.Time
 	menuState    map[Action]bool
 	form         aiForm
+	magpie       magpieState
 	// focusKey names the control with the focus, returnFocus the one to
 	// focus again when the open dialog closes (focus.go).
 	focusKey, returnFocus string

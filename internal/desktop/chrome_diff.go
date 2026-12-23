@@ -15,6 +15,10 @@ import (
 func (u *UI) chromeDiff(c *ui.Context) {
 	tk := kitDesignTokens(c.Theme().Dark)
 	ui.Column(c).Fill().MinWidth(0).Background(tk.bg).Children(func() {
+		if u.editorPane.open {
+			u.chromeEditor(c, tk)
+			return
+		}
 		p := u.wt.diff
 		if p == nil {
 			return

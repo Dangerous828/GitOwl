@@ -51,8 +51,9 @@ func TestChromeCurrentChangesListsThreeAreas(t *testing.T) {
 	if h.tt.HasText("No staged changes") || h.tt.HasText("No untracked files") {
 		t.Fatalf("empty-area copy leaked into chrome: %q", h.tt.Texts())
 	}
+	// The Diff column has no title of its own.
 	if _, ok := h.tt.Find("Diff"); ok {
-		t.Fatalf("a Diff column title is on screen: %q", h.tt.Texts())
+		t.Fatalf("a Diff label is on screen: %q", h.tt.Texts())
 	}
 }
 

@@ -165,7 +165,9 @@ func messagesText(msgs []ai.Message) string {
 // a blank one — so Generate only ever offers a draft to review.
 func (u *UI) receiveDraft(d workflow.Draft) {
 	d.Stale = d.Stale || d.Fingerprint != u.snap.StagedFingerprint
-	if u.chrome.shell && !d.Stale && u.chromeDraftAppliesDirectly() {
+	// A folded panel never takes a draft straight into the message: the
+	// message is out of sight, so the draft waits in the bubble instead.
+	if u.chrome.shell && !d.Stale && !u.chrome.composerHidden && u.chromeDraftAppliesDirectly() {
 		u.useDraft(d)
 		return
 	}
@@ -405,7 +407,7 @@ func (u *UI) extraSettings() []settingsCategory {
 		}}
 	}
 	items := []settingsItem{
-		text("baseURL", u.t("aiBaseURL"), u.t("aiBaseURLHint"), "https://api.openai.com/v1", &f.baseURL, false, func(a *prefs.AI, v string) { a.BaseURL = v }),
+		u.magpieBaseURLSetting(),
 		text("model", u.t("aiModel"), "", "gpt-4o-mini", &f.model, false, func(a *prefs.AI, v string) { a.Model = v }),
 		{ID: "key", Title: u.t("aiKey"), Description: u.t("aiKeyHint"), Stacked: true, Build: func(c *ui.Context) {
 			tk := kitDesignTokens(c.Theme().Dark)

@@ -23,6 +23,8 @@ const (
 	chromeRailWidth    = 200
 	chromeTrafficInset = 58
 	chromeNavWidth     = 228
+	// chromeNavStripWidth is the navigation column collapsed to icons.
+	chromeNavStripWidth = 48
 	// chromeNavMinWidth and chromeNavMaxWidth bound the navigation column
 	// as its grip drags it wider or narrower.
 	chromeNavMinWidth = 160
@@ -75,6 +77,13 @@ type chromeState struct {
 	// composerHidden collapses the commit panel to a bar at the bottom of
 	// Current changes. The message and draft are kept.
 	composerHidden bool
+	// bubbleHidden is the folded bar's bubble content dismissed with Esc
+	// or a press elsewhere: the message and the draft it showed. New
+	// input or a new draft shows the bubble again.
+	bubbleHidden string
+	// bubbleSeen reports that the bubble was drawn in an earlier frame,
+	// so the press that asked for a draft does not dismiss it.
+	bubbleSeen bool
 	// composerH is the commit panel's height when it was last drawn, which
 	// the slide between the bar and the panel needs.
 	composerH float32
@@ -134,11 +143,17 @@ func (u *UI) Chrome(c *ui.Context) {
 				}
 				row.Children(func() {
 					if u.chromeNavInline() {
-						u.chromeNav(c, tk)
+						if u.navCollapsed() {
+							u.chromeNavStrip(c, tk)
+						} else {
+							u.chromeNav(c, tk)
+						}
 					}
-					u.chromeNavGrip(c, tk)
+					if !u.navCollapsed() {
+						u.chromeNavGrip(c, tk)
+					}
 					main := ui.Column(c).Key("chrome-main").Grow(1).FillWidth().MinHeight(0)
-					if !u.lay.narrow {
+					if !u.lay.narrow || u.term.open {
 						main.FillHeight()
 					}
 					main.Children(func() {
@@ -149,7 +164,16 @@ func (u *UI) Chrome(c *ui.Context) {
 							u.chromeWelcome(c, tk)
 							return
 						}
-						u.chromeReview(c)
+						if !u.term.open {
+							u.chromeReview(c)
+							return
+						}
+						// The terminal spans the review area at the bottom of
+						// the window, under the changes and diff columns.
+						ui.Column(c).FillWidth().Grow(1).MinHeight(0).Children(func() {
+							ui.Column(c).FillWidth().Grow(1).MinHeight(0).Children(func() { u.chromeReview(c) })
+							u.chromeTerminal(c, tk)
+						})
 					})
 				})
 			})
@@ -166,8 +190,9 @@ func (u *UI) Chrome(c *ui.Context) {
 	u.requestDialog(c)
 }
 
-// chromeShortcuts registers the seven command-palette shortcuts and ⌘K.
-// Close repository, ⌘O, ⌘F and printed popover keys are not bound.
+// chromeShortcuts registers the seven command-palette shortcuts, ⌘K, ⌘\,
+// which folds the navigation column, and ⌘S, which saves the embedded
+// editor. Close repository, ⌘O, ⌘F and printed popover keys are not bound.
 func (u *UI) chromeShortcuts(c *ui.Context) {
 	if c.Shortcut(ui.Cmd, ui.KeyK) {
 		u.togglePalette()
@@ -187,6 +212,13 @@ func (u *UI) chromeShortcuts(c *ui.Context) {
 			u.movePalette(1)
 		}
 		return
+	}
+	if u.chromeNavInline() && c.Shortcut(ui.Cmd, ui.KeyBackslash) {
+		u.toggleNav()
+		return
+	}
+	if u.editorPane.open && c.Shortcut(ui.Cmd, ui.KeyS) {
+		u.saveEditor()
 	}
 	for _, a := range paletteActions {
 		if k, ok := paletteKeys[a]; ok && c.Shortcut(k.mods, k.key) {
@@ -689,14 +721,30 @@ func (u *UI) chromeNavShowing() bool {
 	if u.lay.compact {
 		return u.lay.drawerOpen
 	}
-	return true
+	return !u.prefs.NavHidden
+}
+
+// navCollapsed reports whether the wide window's navigation column is
+// folded to its icon strip. The compact window's drawer ignores it.
+func (u *UI) navCollapsed() bool {
+	return u.chromeNavInline() && u.prefs.NavHidden
+}
+
+// toggleNav folds or unfolds the navigation column, and remembers it.
+func (u *UI) toggleNav() {
+	u.setNavHidden(!u.prefs.NavHidden)
 }
 
 func (u *UI) chromeNav(c *ui.Context, tk kitTokens) {
 	ui.Column(c).Width(u.chromeNavW()).FillHeight().Shrink(0).
 		Background(tk.nav).Border(1, tk.border).BorderWidth(0, 1, 0, 0).Padding(10, 8).Children(func() {
 		u.chromeNotice(c, tk)
-		u.chromeNavItem(c, tk, designicons.Changes(), u.t("chromeCurrentChanges"), u.middleTab == 0, 0)
+		ui.Row(c).FillWidth().Gap(4).AlignItems(ui.Center).Children(func() {
+			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
+				u.chromeNavItem(c, tk, designicons.Changes(), u.t("chromeCurrentChanges"), u.middleTab == 0, 0)
+			})
+			u.chromeNavCollapse(c, tk)
+		})
 		u.chromeNavItem(c, tk, designicons.Commits(), u.t("chromeAllCommits"), u.middleTab == 1, 1)
 		u.chromeNavItem(c, tk, designicons.Search(), u.t("chromeSearch"), u.middleTab == 2, 2)
 		// The tree scrolls on its own so a long branch or tag list never
@@ -706,6 +754,79 @@ func (u *UI) chromeNav(c *ui.Context, tk kitTokens) {
 		})
 		u.chromeNavFilter(c, tk)
 	})
+}
+
+// chromeNavCollapse is the chevron at the head of the navigation column that
+// folds it into the icon strip. A compact window's drawer has the whole
+// column already, so it draws none.
+func (u *UI) chromeNavCollapse(c *ui.Context, tk kitTokens) {
+	if !u.chromeNavInline() {
+		return
+	}
+	label := u.t("navCollapse")
+	b := ui.ButtonBase(c).Size(24, 24).Radius(6).Shrink(0).Label(label)
+	b.Tooltip(label)
+	b.Children(func() {
+		ui.Icon(c, designicons.ChevronRight()).Size(14, 14).TextColor(tk.muted).Rotate(180)
+	})
+	u.chromeMarkFocus(b)
+	if b.Clicked() {
+		u.toggleNav()
+	}
+}
+
+// chromeNavStrip is the navigation column folded to icons: expand at the
+// top, the three mode tabs, and a branch row that unfolds the column again so
+// the tree can be used.
+func (u *UI) chromeNavStrip(c *ui.Context, tk kitTokens) {
+	ui.Column(c).Width(chromeNavStripWidth).FillHeight().Shrink(0).
+		Background(tk.nav).Border(1, tk.border).BorderWidth(0, 1, 0, 0).Padding(10, 8).Gap(4).Children(func() {
+		u.chromeNavIcon(c, tk, designicons.ChevronRight(), u.t("navExpand"), func() { u.setNavHidden(false) }, false)
+		u.chromeNavIcon(c, tk, designicons.Changes(), u.t("chromeCurrentChanges"), func() { u.selectNavTab(0) }, u.middleTab == 0)
+		u.chromeNavIcon(c, tk, designicons.Commits(), u.t("chromeAllCommits"), func() { u.selectNavTab(1) }, u.middleTab == 1)
+		u.chromeNavIcon(c, tk, designicons.Search(), u.t("chromeSearch"), func() { u.selectNavTab(2) }, u.middleTab == 2)
+		ui.Column(c).Grow(1).MinHeight(0)
+		u.chromeNavIcon(c, tk, designicons.Branch(), u.t("branchesTitle"), func() { u.setNavHidden(false) }, false)
+	})
+}
+
+// setNavHidden folds (hidden) or unfolds the navigation column.
+func (u *UI) setNavHidden(hidden bool) {
+	p := u.prefs
+	p.NavHidden = hidden
+	u.setPreferences(p)
+}
+
+// chromeNavIcon is one icon of the collapsed navigation, tinted like
+// chromeNavItem when selected.
+func (u *UI) chromeNavIcon(c *ui.Context, tk kitTokens, icon *ui.SVG, label string, act func(), selected bool) {
+	bg := ui.Color{}
+	if selected && !u.cmp.open {
+		bg = tk.sel
+	}
+	b := ui.ButtonBase(c).FillWidth().Height(chromeNavRowHeight).Radius(9).
+		Background(bg).Label(label)
+	b.Tooltip(label)
+	b.Children(func() {
+		ui.Icon(c, icon).Size(16, 16).TextColor(tk.text)
+	})
+	u.chromeMarkFocus(b)
+	if b.Clicked() {
+		act()
+	}
+}
+
+// selectNavTab switches the middle column to tab, leaving a compare or
+// stash view first.
+func (u *UI) selectNavTab(tab int) {
+	u.leaveCompare()
+	u.leaveStash()
+	u.middleTab = tab
+	if tab != 0 {
+		// The History and Search pages read their own query: All commits
+		// browses the shown branches, Search reads the text typed.
+		u.applySearch()
+	}
 }
 
 func (u *UI) chromeNavItem(c *ui.Context, tk kitTokens, icon *ui.SVG, label string, selected bool, tab int) {
@@ -727,14 +848,7 @@ func (u *UI) chromeNavItem(c *ui.Context, tk kitTokens, icon *ui.SVG, label stri
 	})
 	u.chromeMarkFocus(b)
 	if b.Clicked() {
-		u.leaveCompare()
-		u.leaveStash()
-		u.middleTab = tab
-		if tab != 0 {
-			// The History and Search pages read their own query: All commits
-			// browses the shown branches, Search reads the text typed.
-			u.applySearch()
-		}
+		u.selectNavTab(tab)
 	}
 }
 
