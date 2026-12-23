@@ -129,9 +129,13 @@ func (u *UI) Do(a Action) {
 	case ActionCommit:
 		u.commit()
 	case ActionEditor:
+		if u.wt.selected != nil {
+			u.openEditorFile(u.wt.selected.path)
+			break
+		}
 		u.openInEditor("")
 	case ActionTerminal:
-		u.openTerminal()
+		u.toggleTerminal()
 	case ActionFinder:
 		u.showInFinder("")
 	case ActionSettings:

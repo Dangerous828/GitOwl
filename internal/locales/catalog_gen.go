@@ -385,16 +385,6 @@ func (msgs Messages) CleanBody() string {
 	return Catalog.Format(msgs.locale, "cleanBody", nil)
 }
 
-// CommitPanelClose says "Close commit panel"
-// in the language the app shows.
-func CommitPanelClose() string { return In(i18n.Locale()).CommitPanelClose() }
-
-// CommitPanelClose says "Close commit panel"
-// in the language of msgs.
-func (msgs Messages) CommitPanelClose() string {
-	return Catalog.Format(msgs.locale, "commitPanelClose", nil)
-}
-
 // CommitPanelShow says "Show commit panel"
 // in the language the app shows.
 func CommitPanelShow() string { return In(i18n.Locale()).CommitPanelShow() }
@@ -8085,4 +8075,194 @@ func SearchEmptyHint() string { return In(i18n.Locale()).SearchEmptyHint() }
 // in the language of msgs.
 func (msgs Messages) SearchEmptyHint() string {
 	return Catalog.Format(msgs.locale, "searchEmptyHint", nil)
+}
+
+// ErrorTerminalFailed says "The terminal could not start."
+// in the language the app shows.
+func ErrorTerminalFailed() string { return In(i18n.Locale()).ErrorTerminalFailed() }
+
+// ErrorTerminalFailed says "The terminal could not start."
+// in the language of msgs.
+func (msgs Messages) ErrorTerminalFailed() string {
+	return Catalog.Format(msgs.locale, "errorTerminalFailed", nil)
+}
+
+// NavCollapse says "Collapse navigation"
+// in the language the app shows.
+func NavCollapse() string { return In(i18n.Locale()).NavCollapse() }
+
+// NavCollapse says "Collapse navigation"
+// in the language of msgs.
+func (msgs Messages) NavCollapse() string {
+	return Catalog.Format(msgs.locale, "navCollapse", nil)
+}
+
+// NavExpand says "Expand navigation"
+// in the language the app shows.
+func NavExpand() string { return In(i18n.Locale()).NavExpand() }
+
+// NavExpand says "Expand navigation"
+// in the language of msgs.
+func (msgs Messages) NavExpand() string {
+	return Catalog.Format(msgs.locale, "navExpand", nil)
+}
+
+// EditInGitOwl says "Edit in GitOwl"
+// in the language the app shows.
+func EditInGitOwl() string { return In(i18n.Locale()).EditInGitOwl() }
+
+// EditInGitOwl says "Edit in GitOwl"
+// in the language of msgs.
+func (msgs Messages) EditInGitOwl() string {
+	return Catalog.Format(msgs.locale, "editInGitOwl", nil)
+}
+
+// EditorNoFile says "Select a file to edit"
+// in the language the app shows.
+func EditorNoFile() string { return In(i18n.Locale()).EditorNoFile() }
+
+// EditorNoFile says "Select a file to edit"
+// in the language of msgs.
+func (msgs Messages) EditorNoFile() string {
+	return Catalog.Format(msgs.locale, "editorNoFile", nil)
+}
+
+// EditorUnsaved says "Unsaved changes"
+// in the language the app shows.
+func EditorUnsaved() string { return In(i18n.Locale()).EditorUnsaved() }
+
+// EditorUnsaved says "Unsaved changes"
+// in the language of msgs.
+func (msgs Messages) EditorUnsaved() string {
+	return Catalog.Format(msgs.locale, "editorUnsaved", nil)
+}
+
+// EditorUnsavedSwitch says "Unsaved changes. Open {path} anyway?"
+// in the language the app shows.
+func EditorUnsavedSwitch(path string) string { return In(i18n.Locale()).EditorUnsavedSwitch(path) }
+
+// EditorUnsavedSwitch says "Unsaved changes. Open {path} anyway?"
+// in the language of msgs.
+func (msgs Messages) EditorUnsavedSwitch(path string) string {
+	return Catalog.Format(msgs.locale, "editorUnsavedSwitch", map[string]any{"path": path})
+}
+
+// MagpieUse says "Use Magpie"
+// in the language the app shows.
+func MagpieUse() string { return In(i18n.Locale()).MagpieUse() }
+
+// MagpieUse says "Use Magpie"
+// in the language of msgs.
+func (msgs Messages) MagpieUse() string {
+	return Catalog.Format(msgs.locale, "magpieUse", nil)
+}
+
+// MagpieConnecting says "Connecting to Magpie…"
+// in the language the app shows.
+func MagpieConnecting() string { return In(i18n.Locale()).MagpieConnecting() }
+
+// MagpieConnecting says "Connecting to Magpie…"
+// in the language of msgs.
+func (msgs Messages) MagpieConnecting() string {
+	return Catalog.Format(msgs.locale, "magpieConnecting", nil)
+}
+
+// MagpieUnavailable says "Opened Magpie, but its LAN service did not answer. Check that the LAN service is on."
+// in the language the app shows.
+func MagpieUnavailable() string { return In(i18n.Locale()).MagpieUnavailable() }
+
+// MagpieUnavailable says "Opened Magpie, but its LAN service did not answer. Check that the LAN service is on."
+// in the language of msgs.
+func (msgs Messages) MagpieUnavailable() string {
+	return Catalog.Format(msgs.locale, "magpieUnavailable", nil)
+}
+
+// MagpieOpenFailed says "Magpie could not be opened. Is it installed?"
+// in the language the app shows.
+func MagpieOpenFailed() string { return In(i18n.Locale()).MagpieOpenFailed() }
+
+// MagpieOpenFailed says "Magpie could not be opened. Is it installed?"
+// in the language of msgs.
+func (msgs Messages) MagpieOpenFailed() string {
+	return Catalog.Format(msgs.locale, "magpieOpenFailed", nil)
+}
+
+// MagpieChooseModel says "Choose a model"
+// in the language the app shows.
+func MagpieChooseModel() string { return In(i18n.Locale()).MagpieChooseModel() }
+
+// MagpieChooseModel says "Choose a model"
+// in the language of msgs.
+func (msgs Messages) MagpieChooseModel() string {
+	return Catalog.Format(msgs.locale, "magpieChooseModel", nil)
+}
+
+// MagpieSearchModels says "Search models"
+// in the language the app shows.
+func MagpieSearchModels() string { return In(i18n.Locale()).MagpieSearchModels() }
+
+// MagpieSearchModels says "Search models"
+// in the language of msgs.
+func (msgs Messages) MagpieSearchModels() string {
+	return Catalog.Format(msgs.locale, "magpieSearchModels", nil)
+}
+
+// MagpieNoModels says "No matching models"
+// in the language the app shows.
+func MagpieNoModels() string { return In(i18n.Locale()).MagpieNoModels() }
+
+// MagpieNoModels says "No matching models"
+// in the language of msgs.
+func (msgs Messages) MagpieNoModels() string {
+	return Catalog.Format(msgs.locale, "magpieNoModels", nil)
+}
+
+// CommitPanelCollapse says "Collapse commit panel"
+// in the language the app shows.
+func CommitPanelCollapse() string { return In(i18n.Locale()).CommitPanelCollapse() }
+
+// CommitPanelCollapse says "Collapse commit panel"
+// in the language of msgs.
+func (msgs Messages) CommitPanelCollapse() string {
+	return Catalog.Format(msgs.locale, "commitPanelCollapse", nil)
+}
+
+// MagpieOpen says "Open Magpie"
+// in the language the app shows.
+func MagpieOpen() string { return In(i18n.Locale()).MagpieOpen() }
+
+// MagpieOpen says "Open Magpie"
+// in the language of msgs.
+func (msgs Messages) MagpieOpen() string {
+	return Catalog.Format(msgs.locale, "magpieOpen", nil)
+}
+
+// StagedChangedAgain says "Staged files have new changes."
+// in the language the app shows.
+func StagedChangedAgain() string { return In(i18n.Locale()).StagedChangedAgain() }
+
+// StagedChangedAgain says "Staged files have new changes."
+// in the language of msgs.
+func (msgs Messages) StagedChangedAgain() string {
+	return Catalog.Format(msgs.locale, "stagedChangedAgain", nil)
+}
+
+// BubbleDraftLabel says "AI draft"
+// in the language the app shows.
+func BubbleDraftLabel() string { return In(i18n.Locale()).BubbleDraftLabel() }
+
+// BubbleDraftLabel says "AI draft"
+// in the language of msgs.
+func (msgs Messages) BubbleDraftLabel() string {
+	return Catalog.Format(msgs.locale, "bubbleDraftLabel", nil)
+}
+
+// BubbleMessageLabel says "Your message"
+// in the language the app shows.
+func BubbleMessageLabel() string { return In(i18n.Locale()).BubbleMessageLabel() }
+
+// BubbleMessageLabel says "Your message"
+// in the language of msgs.
+func (msgs Messages) BubbleMessageLabel() string {
+	return Catalog.Format(msgs.locale, "bubbleMessageLabel", nil)
 }

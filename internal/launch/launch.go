@@ -1,6 +1,6 @@
-// Package launch opens GitOwl's targets in other applications: an editor,
-// Terminal or Finder. Paths are passed as arguments of their own, never
-// through a shell, so no file name can run a command.
+// Package launch opens GitOwl's targets in other applications: an editor or
+// Finder. Paths are passed as arguments of their own, never through a shell,
+// so no file name can run a command.
 package launch
 
 import (
@@ -17,10 +17,7 @@ const (
 	// Editor opens Path in App, or in the system's default app for it when
 	// App is empty.
 	Editor Tool = iota
-	// Terminal opens a Terminal window in the folder Path.
-	Terminal
-	// Finder shows Path in Finder: a folder's contents, or a file selected
-	// in its folder.
+	// Finder shows Path in Finder.
 	Finder
 )
 
@@ -49,8 +46,6 @@ func Args(r Request) []string {
 	switch {
 	case r.Tool == Editor && r.App != "":
 		return []string{"-a", r.App, r.Path}
-	case r.Tool == Terminal:
-		return []string{"-a", "Terminal", r.Path}
 	}
 	return nil
 }

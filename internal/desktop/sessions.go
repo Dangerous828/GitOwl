@@ -32,6 +32,9 @@ type savedSession struct {
 	// row of history.
 	commit     string
 	historyTop int
+	// editor keeps the embedded editor's file and buffer, so unsaved text
+	// survives a switch away and back.
+	editor editorPane
 }
 
 // saveSession remembers the open worktree's session under its root.
@@ -47,6 +50,7 @@ func (u *UI) saveSession() {
 		applied: u.ai.applied, showWhenClean: u.cm.showWhenClean,
 		amend: u.cm.amend, amendStash: u.cm.stash,
 		middleTab: u.middleTab, detail: u.lay.detail, commit: u.hist.selected,
+		editor: u.editorPane,
 	}
 	if u.wt.selected != nil {
 		key := *u.wt.selected
@@ -73,6 +77,9 @@ func (u *UI) restoreSession(root string) {
 	// from the worktree's HEAD on the next frame (loadAmendTarget).
 	u.cm.amend, u.cm.stash = s.amend, s.amendStash
 	u.middleTab = s.middleTab
+	// The editor comes back as it was left, minus a focus it already spent.
+	u.editorPane = s.editor
+	u.editorPane.focus = false
 	u.hist.selected, u.hist.restoreTop = s.commit, s.historyTop
 	if h := &u.hist; h.loaded && !h.loading {
 		// History was read already: apply the selection and scroll now.

@@ -2,7 +2,12 @@ package desktop
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"os"
+	"path/filepath"
 	"strconv"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
@@ -66,6 +71,17 @@ type workingTree struct {
 	listFocused bool
 	// refocus gives the keyboard back to the list after a check box took it.
 	refocus bool
+	// flashKey is the row staged or unstaged last, highlighted at its
+	// new row until flashUntil so the eye follows it across areas.
+	flashKey   changeKey
+	flashUntil time.Time
+	// partialShown is the fingerprint of the staged-file reminder now on
+	// screen, partialAcked the ones already reminded, so the same content
+	// does not remind twice.
+	partialShown string
+	partialAcked map[string]bool
+	// digests caches worktree file digests by path, for the reminder.
+	digests map[string]fileDigest
 	// filter is the case-insensitive literal text the list is filtered by;
 	// it hides rows whose name and path do not contain it, without
 	// narrowing what Stage All and Unstage All act on.
@@ -172,6 +188,132 @@ func (w *workingTree) row(key changeKey) (int, bool) {
 	return -1, false
 }
 
+// flashHold is how long a staged or unstaged file stays highlighted in its
+// new area.
+const flashHold = 1500 * time.Millisecond
+
+// chromeRowIndex returns key's row in the Current changes list, -1 when the
+// filter hides it.
+func (w *workingTree) chromeRowIndex(key changeKey) int {
+	for i, r := range w.chromeRows() {
+		if r.key == key {
+			return i
+		}
+	}
+	return -1
+}
+
+// flashNow drops the staged-file highlight once it has expired, and returns
+// how long it has left.
+func (w *workingTree) flashNow(now time.Time) time.Duration {
+	if w.flashKey == (changeKey{}) {
+		return 0
+	}
+	left := w.flashUntil.Sub(now)
+	if left <= 0 {
+		w.flashKey = changeKey{}
+		return 0
+	}
+	return left
+}
+
+// flash starts the highlight of the row at key, and scrolls the list to it.
+func (u *UI) flash(key changeKey) {
+	w := &u.wt
+	w.flashKey, w.flashUntil = key, time.Now().Add(flashHold)
+	if i := w.chromeRowIndex(key); i >= 0 {
+		w.chromeList.ScrollIntoView(i)
+	}
+}
+
+// fileDigest is a worktree file's content digest, kept with the stat it was
+// read at so a frame reads the file again only after an edit.
+type fileDigest struct {
+	size, mtime int64
+	sum         string
+}
+
+// maxDigestSize bounds the files the reminder hashes: larger ones fall back
+// to their stat, which still moves on every edit.
+const maxDigestSize = 1 << 20
+
+// partialStaged returns the staged files that have new worktree changes.
+func (u *UI) partialStaged() []workflow.Change {
+	var out []workflow.Change
+	for _, ch := range u.snap.Staged {
+		if inArea(u.snap, workflow.Unstaged, ch.Path) {
+			out = append(out, ch)
+		}
+	}
+	return out
+}
+
+// partialFingerprint identifies staged files with new worktree changes by
+// path and worktree content, so the same content is not reminded twice.
+func (u *UI) partialFingerprint(files []workflow.Change) string {
+	fp := ""
+	for _, ch := range files {
+		fp += ch.Path + "\x00" + strconv.Itoa(int(ch.Kind)) + "\x00" + u.fileDigest(ch.Path) + "\x01"
+	}
+	return fp
+}
+
+// fileDigest hashes a worktree file, cached by its stat: a rewritten file is
+// read once, and identical content keeps the same digest across a round trip
+// through the index.
+func (u *UI) fileDigest(path string) string {
+	abs := filepath.Join(u.snap.Root, path)
+	info, err := os.Stat(abs)
+	if err != nil {
+		return "missing"
+	}
+	if old, ok := u.wt.digests[path]; ok && old.size == info.Size() && old.mtime == info.ModTime().UnixNano() {
+		return old.sum
+	}
+	sum := "stat:" + strconv.FormatInt(info.Size(), 10) + ":" + strconv.FormatInt(info.ModTime().UnixNano(), 10)
+	if info.Size() <= maxDigestSize {
+		if data, err := os.ReadFile(abs); err == nil {
+			h := sha256.Sum256(data)
+			sum = hex.EncodeToString(h[:16])
+		}
+	}
+	if u.wt.digests == nil {
+		u.wt.digests = map[string]fileDigest{}
+	}
+	u.wt.digests[path] = fileDigest{size: info.Size(), mtime: info.ModTime().UnixNano(), sum: sum}
+	return sum
+}
+
+// partialAckedMax bounds the fingerprints the reminder remembers.
+const partialAckedMax = 16
+
+// notePartialReminder keeps the once-per-fingerprint bookkeeping of the
+// staged-file reminder, folded or not, and returns the fingerprint shown.
+func (u *UI) notePartialReminder() string {
+	files := u.partialStaged()
+	if len(files) == 0 {
+		u.wt.partialShown = ""
+		return ""
+	}
+	fp := u.partialFingerprint(files)
+	if fp == u.wt.partialShown {
+		return fp
+	}
+	if u.wt.partialAcked[fp] {
+		u.wt.partialShown = ""
+		return ""
+	}
+	if len(u.wt.partialAcked) >= partialAckedMax {
+		u.wt.partialAcked = nil
+	}
+	if u.wt.partialAcked == nil {
+		u.wt.partialAcked = map[string]bool{}
+	}
+	u.wt.partialAcked[fp] = true
+	u.wt.partialShown = fp
+	return fp
+}
+
 // updateWorkingTree applies a new snapshot to the list, keeping the
 // selection when its file is still in the same area.
 func (u *UI) updateWorkingTree() {
@@ -227,6 +369,7 @@ func (u *UI) selectRow(i int) {
 	key := r.key
 	w.selected = &key
 	u.showDetail()
+	u.editorFollowSelection(r.key.path)
 	u.loadDiff(r.change)
 }
 
@@ -504,10 +647,16 @@ func (u *UI) toggleStaged(ch workflow.Change) {
 			}
 			follow := err == nil && u.wt.selected != nil && *u.wt.selected == key
 			at := u.wt.cursor
+			moved := u.followFile(snap, ch)
 			if follow {
-				u.wt.selected = u.followFile(snap, ch)
+				u.wt.selected = moved
 			}
 			u.setSnapshot(snap)
+			if err == nil && moved != nil {
+				// Flash the file where staging put it, and keep it in view:
+				// the check box may have moved it to another area.
+				u.flash(*moved)
+			}
 			if follow && u.wt.selected == nil {
 				// The file left the list: the next file takes its place.
 				if i := u.wt.fileNear(min(at, len(u.wt.rows)-1), true); i >= 0 {
@@ -563,6 +712,11 @@ func (u *UI) diffBody(c *ui.Context, p *diffPane) {
 // changeItems are the actions on a working tree change, in its context
 // menu and the diff's … menu.
 func (u *UI) changeItems(m *ui.Menu, ch workflow.Change) {
+	if !missingInWorktree(ch) {
+		if m.Item(u.t("editInGitOwl")).Chosen() {
+			u.openEditorFile(ch.Path)
+		}
+	}
 	if u.opts.Launch != nil {
 		u.fileItems(m, ch.Path, missingInWorktree(ch))
 	}

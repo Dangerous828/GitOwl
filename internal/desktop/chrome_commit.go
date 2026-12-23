@@ -19,19 +19,32 @@ func (u *UI) chromeComposer(c *ui.Context) {
 	}
 	u.cm.syncFields()
 	tk := kitDesignTokens(c.Theme().Dark)
+	u.notePartialReminder()
+	// The message block folds only while both areas have files, and opens
+	// again when one empties, so a folded panel never hides the only area
+	// left to review.
+	if u.chrome.composerHidden && !u.commitCanCollapse() {
+		u.chrome.composerHidden = false
+	}
 	// The bar and the panel share one slot that slides between their heights
 	// over composerSlide. The bar fades out as the panel fades in.
 	target := float32(1)
 	if u.chrome.composerHidden {
 		target = 0
 	}
-	slot := ui.Column(c).FillWidth().Shrink(0).Clip()
+	slot := ui.Column(c).FillWidth().Shrink(0)
 	p := slot.Animate("composer", target, composerSlide)
+	if p > 0 {
+		// At rest the slot is not clipped, so the folded bar's draft
+		// bubble can float above it.
+		slot.Clip()
+	}
 	barH := float32(kitToolbarH + 20)
 	cardH := max(u.chrome.composerH, barH)
-	if p < 1 {
-		// At rest the slot takes its natural height, so a panel not yet
-		// measured is never clipped.
+	if p > 0 && p < 1 {
+		// Mid-slide the slot is the two heights' blend. At rest it takes
+		// its natural height, so a panel not yet measured is never
+		// clipped and the folded bar can hold a draft bubble above it.
 		slot.Height(barH*(1-p) + cardH*p)
 	}
 	slot.Children(func() {
@@ -59,10 +72,17 @@ func (u *UI) chromeComposerCard(c *ui.Context, tk kitTokens, p float32) {
 			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, branch).FontSize(12).FontWeight(600).TextColor(tk.muted).
 					SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
-				// Close keeps the message and draft; the bar below reopens them.
-				closeBtn := kitIconButton(c, designicons.Close(), u.t("commitPanelClose"), tk, false)
-				if closeBtn.Clicked() {
-					u.chrome.composerHidden = true
+				// The chevron folds the panel while both areas have
+				// files; the bar below reopens it, keeping the message
+				// and the draft.
+				if u.commitCanCollapse() {
+					fold := kitIconButton(c, designicons.ChevronDown(), u.t("commitPanelCollapse"), tk, false)
+					if fold.Clicked() {
+						u.chrome.composerHidden = true
+						// Folding shows the bubble again, even one
+						// dismissed with Esc before.
+						u.chrome.bubbleHidden = ""
+					}
 				}
 			})
 			u.chromeDraftCard(c, tk)
@@ -78,6 +98,7 @@ func (u *UI) chromeComposerCard(c *ui.Context, tk kitTokens, p float32) {
 			u.chromeCommitResult(c, tk)
 			ui.Text(c, u.commitStatus()).FontSize(12).TextColor(tk.muted).Wrap()
 			u.chromeIdentityLine(c, tk)
+			u.chromePartialReminder(c, tk)
 			u.chromeCommitActions(c, tk)
 		})
 	})
@@ -169,27 +190,59 @@ func (u *UI) chromeCommitActions(c *ui.Context, tk kitTokens) {
 	})
 	u.chromeAmendToggle(c, tk)
 	// Commit spans the card's width, as the design's primary action does.
+	u.chromeCommitButton(c, tk, true)
+}
+
+// commitCanCollapse reports that both staged and unstaged files exist, so
+// folding the message block still leaves a list to review: untracked files
+// alone do not count.
+func (u *UI) commitCanCollapse() bool {
+	return len(u.snap.Staged) > 0 && len(u.snap.Unstaged) > 0
+}
+
+// chromePartialReminder warns that staged files have new worktree changes,
+// with Stage All to fold them in. It shows once per content fingerprint.
+func (u *UI) chromePartialReminder(c *ui.Context, tk kitTokens) {
+	if u.wt.partialShown == "" {
+		return
+	}
+	ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
+		ui.Text(c, u.t("stagedChangedAgain")).FontSize(12).TextColor(tk.warn).Wrap().Grow(1).MinWidth(0)
+		u.chromeBulkButton(c, tk, false)
+	})
+}
+
+// chromeCommitButton draws Commit, dimmed with its reason while commitBlock
+// says why it cannot run, and reports a click on it.
+func (u *UI) chromeCommitButton(c *ui.Context, tk kitTokens, fill bool) bool {
 	block := u.commitBlock()
 	off := block != ""
-	btn := kitPrimaryButton(c, u.t("commitAction"), tk, false).FillWidth()
+	btn := kitPrimaryButton(c, u.t("commitAction"), tk, false)
+	if fill {
+		btn.FillWidth()
+	}
 	if off && block != "busy" {
 		btn.Tooltip(u.commitStatus()).Description(u.commitStatus())
 	}
 	if off {
 		btn.Opacity(.45)
 	}
-	if btn.Clicked() && !off {
+	clicked := btn.Clicked()
+	if clicked && !off {
 		u.commit()
 	}
+	return clicked
 }
 
-func (u *UI) chromeGenerateDraft(c *ui.Context, tk kitTokens) {
+// chromeGenerateDraft draws the draft action with its busy and disabled
+// states, and reports a click on it.
+func (u *UI) chromeGenerateDraft(c *ui.Context, tk kitTokens) bool {
 	if u.ai.generating {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			kitSpinner(c, tk, 14)
 			ui.Text(c, u.t("draftWriting")).FontSize(12).TextColor(tk.muted).SingleLine()
 		})
-		return
+		return false
 	}
 	block := u.draftBlock()
 	off := block != ""
@@ -200,9 +253,11 @@ func (u *UI) chromeGenerateDraft(c *ui.Context, tk kitTokens) {
 	if off {
 		b.Opacity(.45)
 	}
-	if b.Clicked() && !off {
+	clicked := b.Clicked()
+	if clicked && !off {
 		u.generateDraft()
 	}
+	return clicked
 }
 
 func (u *UI) chromeAmendToggle(c *ui.Context, tk kitTokens) {
@@ -284,22 +339,135 @@ func (u *UI) chromeAmend() {
 	})
 }
 
-// chromeComposerBar is the commit panel shut to a bar. Its press opens the
-// panel again with the message and draft it kept. At progress p it is
-// barH*(1-p) tall and fades out, as the panel opens over composerSlide.
+// chromeComposerBar is the commit panel shut to a bar: a chevron that
+// reopens it, Generate Draft, and Commit. At progress p it is barH*(1-p)
+// tall and fades out, as the panel opens over composerSlide. At rest it takes
+// its natural height, so a draft bubble can sit above it.
 func (u *UI) chromeComposerBar(c *ui.Context, tk kitTokens, barH, p float32) {
-	bar := ui.Column(c).FillWidth().Shrink(0).Height(barH * (1 - p)).Clip().Opacity(1 - p)
+	bar := ui.Column(c).FillWidth().Shrink(0).Opacity(1 - p)
+	if p > 0 {
+		bar.Height(barH * (1 - p)).Clip()
+	}
 	bar.Children(func() {
+		acted := false
 		ui.Column(c).FillWidth().Padding(10, 12).Children(func() {
-			show := ui.ButtonBase(c).FillWidth().Height(kitToolbarH).Padding(0, 12).Gap(6).Radius(12).
-				Background(tk.surf).Border(1, tk.bd2).AlignItems(ui.Center).Label(u.t("commitPanelShow"))
-			show.Children(func() {
-				ui.Text(c, u.t("commitPanelShow")).FontSize(13).FontWeight(500).TextColor(tk.text).SingleLine()
-				ui.Icon(c, designicons.ChevronDown()).Size(12, 12).TextColor(tk.muted).Rotate(180)
+			ui.Row(c).FillWidth().Height(kitToolbarH).Gap(8).AlignItems(ui.Center).Children(func() {
+				show := ui.ButtonBase(c).Size(kitToolbarH, kitToolbarH).Radius(12).
+					Background(tk.surf).Border(1, tk.bd2).Label(u.t("commitPanelShow"))
+				show.Children(func() {
+					ui.Icon(c, designicons.ChevronDown()).Size(16, 16).TextColor(tk.text).Rotate(180)
+				})
+				if show.Clicked() {
+					u.chrome.composerHidden = false
+					acted = true
+				}
+				if u.chromeGenerateDraft(c, tk) {
+					acted = true
+				}
+				ui.Box(c).Grow(1)
+				if u.chromeCommitButton(c, tk, false) {
+					acted = true
+				}
 			})
-			if show.Clicked() {
-				u.chrome.composerHidden = false
+		})
+		if p == 0 {
+			u.chromeDraftBubble(c, tk, barH, acted)
+		}
+	})
+}
+
+// chromeDraftBubble floats the commit message over the folded bar, above it,
+// whether it came from a draft or the user typed it, and offers a pending
+// draft's actions. Esc or a press elsewhere only hides it: new input or a new
+// draft shows it again. barActed keeps a press on the bar from hiding it, so
+// that press still reaches its button.
+func (u *UI) chromeDraftBubble(c *ui.Context, tk kitTokens, barH float32, barActed bool) {
+	d := u.ai.pending
+	summary, desc := strings.TrimSpace(u.cm.summary), strings.TrimSpace(u.cm.description)
+	text := summary
+	if desc != "" {
+		if text != "" {
+			text += "\n\n"
+		}
+		text += desc
+	}
+	showDraft := d != nil && !u.ai.generating
+	draftText := ""
+	if d != nil {
+		draftText = strings.TrimSpace(d.Text)
+	}
+	if text == "" && !showDraft {
+		u.chrome.bubbleSeen = false
+		return
+	}
+	sig := u.bubbleSig()
+	if sig == u.chrome.bubbleHidden {
+		u.chrome.bubbleSeen = false
+		return
+	}
+	// The content moved on from what was dismissed: forget the dismissal,
+	// so coming back to that content shows the bubble again.
+	u.chrome.bubbleHidden = ""
+	ui.Column(c).Absolute().Left(12).Right(12).Bottom(barH + 6).Children(func() {
+		bubble := ui.Column(c).FillWidth().Padding(10).Gap(8).Radius(12).
+			Background(tk.surf).Border(1, tk.bd2).Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, .25))
+		// The press that asked for the draft is outside the bubble, so
+		// only a bubble seen in an earlier frame takes an outside press.
+		if u.chrome.bubbleSeen && !barActed && (bubble.OverlayShortcut(0, ui.KeyEscape) || bubble.PressedOutside()) {
+			u.chrome.bubbleHidden = sig
+		}
+		bubble.Children(func() {
+			// The pending draft and the message are separate parts: the
+			// draft keeps its own words and actions while the user types
+			// their own message below it.
+			if showDraft {
+				bubbleLabel(c, tk, u.t("bubbleDraftLabel"))
+				ui.Text(c, draftText).FontSize(13).TextColor(tk.text).Wrap().MaxLines(3).Ellipsis("…")
+				ui.Row(c).Gap(8).Wrap().Children(func() {
+					if u.suggestStale(d) {
+						if kitSecondaryButton(c, u.t("draftUseAnyway"), tk, false).Clicked() {
+							u.useDraft(*d)
+						}
+						if kitSecondaryButton(c, u.t("draftRegenerate"), tk, false).Clicked() {
+							u.generateDraft()
+						}
+						return
+					}
+					if kitSecondaryButton(c, u.t("draftUse"), tk, false).Clicked() {
+						u.useDraft(*d)
+					}
+					if kitSecondaryButton(c, u.t("draftDiscard"), tk, false).Clicked() {
+						u.ai.pending = nil
+					}
+					if kitSecondaryButton(c, u.t("draftRegenerate"), tk, false).Clicked() {
+						u.generateDraft()
+					}
+				})
+			}
+			if text != "" && (!showDraft || text != draftText) {
+				if showDraft {
+					ui.Box(c).FillWidth().Height(1).Shrink(0).Background(tk.border)
+				}
+				bubbleLabel(c, tk, u.t("bubbleMessageLabel"))
+				ui.Text(c, text).FontSize(13).TextColor(tk.muted).Wrap().MaxLines(3).Ellipsis("…")
 			}
 		})
 	})
+	u.chrome.bubbleSeen = true
+}
+
+// bubbleLabel is a small heading that tells the bubble's parts apart.
+func bubbleLabel(c *ui.Context, tk kitTokens, label string) {
+	ui.Text(c, label).FontSize(11).FontWeight(600).LetterSpacing(.05).TextColor(tk.muted).SingleLine()
+}
+
+// bubbleSig identifies what the folded bar's bubble shows: the message and
+// the pending draft. A dismissal hides exactly that, so typing or a new
+// draft brings the bubble back.
+func (u *UI) bubbleSig() string {
+	s := u.cm.summary + "\x00" + u.cm.description
+	if d := u.ai.pending; d != nil {
+		s += "\x00" + d.Text
+	}
+	return s
 }

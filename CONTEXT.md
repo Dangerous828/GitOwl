@@ -87,6 +87,24 @@ _Avoid_: Unstage, cancel all
 
 **Conflict**: A file with merge markers from a merge, rebase, cherry-pick or revert. Conflicts are shown on Current changes. A revert's conflicts can be continued or aborted in GitOwl; the others are resolved in an editor or in Terminal.
 
+**Staged flash**: The brief highlight on a file after it is staged or unstaged, at its new row in the area it moved to, so the eye follows it across areas.
+
+## Review panes
+
+**Navigation column**: The column beside the repository list with Current changes, All commits, Search and the branch tree.
+
+**Navigation strip**: The navigation column folded to a 48 DIP icon strip in a wide window. It folds with ⌘\ or the chevron at the column head, and stays folded across launches.
+
+**Embedded terminal**: A terminal panel at the bottom of the review area that runs the user's shell in the open worktree. It is opened and closed from the Terminal toolbar button or ⌘⌥T, and its terminal ends when the panel closes or the repository or worktree changes.
+
+**Embedded editor**: The Diff column switched to editing the selected worktree file in place, with syntax highlighting. ⌘S or Save writes the file back and refreshes the repository. It is opened from a file's double click, the Editor toolbar button or the file menu; the external editor stays in that menu.
+_Avoid_: In-app IDE
+
+## Magpie
+
+**Magpie**: The local AI gateway running on this Mac, which serves OpenAI-compatible models on 127.0.0.1:3425. GitOwl can take its draft service address, its saved key and its model list from Magpie's settings in one action.
+
+
 ## Stash
 
 **Stash**: A saved copy of working tree changes, kept apart from the branch history. A stash can be applied, popped, dropped, renamed or turned into a new branch.
@@ -131,6 +149,8 @@ Merge, rebase and cherry-pick need a clean working tree and no operation in prog
 **Commit and push**: Creating a local commit and then pushing the current branch. A failed push leaves the local commit in place.
 
 **Amend previous commit**: Replacing the current branch's latest commit with a revised message, staged content, or both. It is available only while the upstream, as last fetched, does not contain that commit.
+
+**Draft bubble**: The pending draft shown above the folded commit bar, with Use, Discard and Regenerate. Closing it with Esc or a press elsewhere keeps the draft.
 
 ## AI commit drafts
 

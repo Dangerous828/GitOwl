@@ -22,9 +22,6 @@ func TestArgsKeepPathWhole(t *testing.T) {
 		if !slices.Equal(args, []string{"-a", "/Applications/Visual Studio Code.app", p}) {
 			t.Fatalf("editor args %q", args)
 		}
-		if args := Args(Request{Tool: Terminal, Path: p}); !slices.Equal(args, []string{"-a", "Terminal", p}) {
-			t.Fatalf("terminal args %q", args)
-		}
 	}
 	if Args(Request{Tool: Editor, Path: "/x"}) != nil || Args(Request{Tool: Finder, Path: "/x"}) != nil {
 		t.Fatal("default app and Finder go to the shell")

@@ -79,6 +79,9 @@ type Preferences struct {
 	// that sets this repository's commit name and email. On by default; it
 	// is always written, so turning it off persists.
 	CommitIdentity bool `json:"commitIdentity"`
+	// NavHidden collapses the navigation column to an icon strip in a wide
+	// window. It is always written, so a collapse persists.
+	NavHidden bool `json:"navHidden"`
 }
 
 // Editor is an application chosen to edit files.
@@ -130,7 +133,7 @@ func cleanPinned(list []string) []string {
 
 // Equal reports whether p and q are the same preferences.
 func (p Preferences) Equal(q Preferences) bool {
-	return p.Language == q.Language && p.Appearance == q.Appearance && p.AI == q.AI && p.Editor == q.Editor && p.CommitIdentity == q.CommitIdentity && slices.Equal(p.Recent, q.Recent) && slices.Equal(p.Pinned, q.Pinned)
+	return p.Language == q.Language && p.Appearance == q.Appearance && p.AI == q.AI && p.Editor == q.Editor && p.CommitIdentity == q.CommitIdentity && p.NavHidden == q.NavHidden && slices.Equal(p.Recent, q.Recent) && slices.Equal(p.Pinned, q.Pinned)
 }
 
 // AddRecent returns list with root first, once, cut to MaxRecent.
@@ -238,6 +241,7 @@ func (s Store) Load() (Preferences, error) {
 			AI             AI                `json:"ai"`
 			Editor         Editor            `json:"editor"`
 			CommitIdentity *bool             `json:"commitIdentity"`
+			NavHidden      *bool             `json:"navHidden"`
 			Recent         []json.RawMessage `json:"recent"`
 			Pinned         []json.RawMessage `json:"pinned"`
 		}
@@ -247,6 +251,9 @@ func (s Store) Load() (Preferences, error) {
 		p = Preferences{Language: loose.Language, Appearance: loose.Appearance, AI: loose.AI, Editor: loose.Editor, CommitIdentity: true}
 		if loose.CommitIdentity != nil {
 			p.CommitIdentity = *loose.CommitIdentity
+		}
+		if loose.NavHidden != nil {
+			p.NavHidden = *loose.NavHidden
 		}
 		for _, raw := range loose.Recent {
 			var s string
