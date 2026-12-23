@@ -18,7 +18,7 @@ const (
 	terminalPanelMaxHeight = 480
 	// terminalGripHeight is the handle on the panel's top edge.
 	terminalGripHeight = 6
-	// terminalHeaderHeight is the row with the title and the close button.
+	// terminalHeaderHeight is the row with the tab strip and its buttons.
 	terminalHeaderHeight = 32
 )
 
@@ -51,18 +51,21 @@ func startTerminal(dir string) (terminalSession, error) {
 }
 
 // terminalPanel is the embedded terminal at the bottom of the review area.
-// It runs one terminal in the open worktree, and closes it when the panel,
-// the repository or the worktree changes, so the next open starts a new one.
+// It runs one terminal per tab in the open worktree, and closes them all
+// when the panel is reset, as the repository or worktree changes.
 type terminalPanel struct {
 	open bool
 	// height is the panel's height in DIPs, grip included; 0 is
-	// terminalPanelHeight.
+	// terminalPanelHeight. It is shared by every tab.
 	height float32
-	// focus asks the terminal for the keyboard focus once, in the frame
-	// after opening.
+	// focus asks the active terminal for the keyboard focus once, in the
+	// frame after opening, switching or making a tab.
 	focus bool
-	// session is the running terminal, nil while the panel is closed.
-	session terminalSession
+	// tabs are the running terminals, in the order the tab strip shows
+	// them; none while the panel has never opened.
+	tabs []terminalSession
+	// active is the tab drawn and given the keys, an index into tabs.
+	active int
 	// start makes a session in a directory. Tests replace it.
 	start func(dir string) (terminalSession, error)
 }
@@ -75,11 +78,16 @@ func (p *terminalPanel) panelHeight() float32 {
 	return terminalPanelHeight
 }
 
-// openSession starts the terminal in dir unless one already runs.
-func (p *terminalPanel) openSession(dir string) error {
-	if p.session != nil {
+// activeSession is the terminal the panel shows, nil when there is none.
+func (p *terminalPanel) activeSession() terminalSession {
+	if p.active < 0 || p.active >= len(p.tabs) {
 		return nil
 	}
+	return p.tabs[p.active]
+}
+
+// openTab starts a terminal in dir and makes it the active tab.
+func (p *terminalPanel) openTab(dir string) error {
 	start := p.start
 	if start == nil {
 		start = startTerminal
@@ -88,71 +96,129 @@ func (p *terminalPanel) openSession(dir string) error {
 	if err != nil {
 		return err
 	}
-	p.session = s
+	p.tabs = append(p.tabs, s)
+	p.active, p.focus = len(p.tabs)-1, true
 	return nil
 }
 
-// closePanel hides the panel and ends its terminal.
+// switchTab shows tab i.
+func (p *terminalPanel) switchTab(i int) {
+	if i < 0 || i >= len(p.tabs) || i == p.active {
+		return
+	}
+	p.active, p.focus = i, true
+}
+
+// closeTab ends the active terminal and shows its neighbour; the last one
+// closes the panel.
+func (p *terminalPanel) closeTab() {
+	if s := p.activeSession(); s != nil {
+		_ = s.Close()
+		p.tabs = append(p.tabs[:p.active], p.tabs[p.active+1:]...)
+	}
+	if len(p.tabs) == 0 {
+		p.closePanel()
+		return
+	}
+	p.active = min(p.active, len(p.tabs)-1)
+	p.focus = true
+}
+
+// closePanel hides the panel and ends every terminal.
 func (p *terminalPanel) closePanel() {
 	p.open = false
 	p.focus = false
 	p.reset()
 }
 
-// reset ends the terminal, if one runs, keeping the panel's state the
-// caller sets.
+// reset ends every terminal, keeping the panel's state the caller sets.
 func (p *terminalPanel) reset() {
-	if p.session == nil {
-		return
+	for _, s := range p.tabs {
+		_ = s.Close()
 	}
-	_ = p.session.Close()
-	p.session = nil
+	p.tabs, p.active = nil, 0
 }
 
-// toggleTerminal opens or closes the embedded terminal of the open
-// worktree.
+// toggleTerminal shows or hides the embedded terminal of the open worktree.
+// Hiding keeps its terminals running.
 func (u *UI) toggleTerminal() {
 	if u.repo == nil {
 		return
 	}
-	if u.term.open {
-		u.term.closePanel()
+	p := &u.term
+	if p.open {
+		p.open, p.focus = false, false
 		return
 	}
-	u.term.open = true
-	u.term.focus = true
-	if err := u.term.openSession(u.worktreePath("")); err != nil {
-		u.term.closePanel()
+	p.open = true
+	if len(p.tabs) == 0 {
+		u.newTerminalTab()
+		return
+	}
+	p.focus = true
+}
+
+// newTerminalTab shows the panel and starts a terminal in the open worktree.
+func (u *UI) newTerminalTab() {
+	if u.repo == nil {
+		return
+	}
+	p := &u.term
+	p.open, p.focus = true, true
+	if err := p.openTab(u.worktreePath("")); err != nil {
+		if len(p.tabs) == 0 {
+			p.closePanel()
+		}
 		u.notice = &notice{code: codeTerminalFailed, detail: err.Error()}
 	}
 }
 
+// closeTerminalTab ends the active terminal.
+func (u *UI) closeTerminalTab() {
+	if !u.term.open {
+		return
+	}
+	u.term.closeTab()
+}
+
+// cycleTerminalTab shows the tab delta places from the active one, wrapping.
+func (u *UI) cycleTerminalTab(delta int) {
+	p := &u.term
+	if !p.open || len(p.tabs) < 2 {
+		return
+	}
+	n := len(p.tabs)
+	p.switchTab(((p.active+delta)%n + n) % n)
+}
+
 // chromeTerminal draws the embedded terminal under the review area: a grip
-// that resizes it, a header with its title and close button, and the
-// terminal itself over glass.
+// that resizes it, a tab strip with the new and close buttons, and the
+// active terminal over glass.
 func (u *UI) chromeTerminal(c *ui.Context, tk kitTokens) {
 	p := &u.term
 	ui.Column(c).FillWidth().Height(p.panelHeight()).Shrink(0).
 		Material(glass.Glass{}).Border(1, tk.border).BorderWidth(1, 0, 0, 0).
 		Children(func() {
 			u.chromeTerminalGrip(c, tk)
-			ui.Row(c).FillWidth().Height(terminalHeaderHeight).Padding(0, 10).Gap(8).
-				AlignItems(ui.Center).Children(func() {
-				ui.Icon(c, designicons.Terminal()).Size(16, 16).TextColor(tk.text)
-				ui.Text(c, u.t("kitTerminal")).FontSize(13).FontWeight(500).TextColor(tk.text).Grow(1)
-				close := ui.ButtonBase(c).Size(24, 24).Radius(8).Label(u.t("dismiss")).AlignItems(ui.Center)
-				close.Children(func() {
-					ui.Icon(c, designicons.Close()).Size(14, 14).TextColor(tk.muted)
+			ui.Row(c).FillWidth().Height(terminalHeaderHeight).Padding(0, 8).Gap(4).
+				AlignItems(ui.Center).Border(1, tk.border).BorderWidth(0, 0, 1, 0).
+				KeepFocus().Children(func() {
+				u.chromeTerminalTabs(c, tk)
+				hide := ui.ButtonBase(c).Size(26, 26).Radius(7).Shrink(0).
+					Label(u.t("terminalHide")).AlignItems(ui.Center)
+				hide.Children(func() {
+					ui.Icon(c, designicons.ChevronDown()).Size(14, 14).TextColor(tk.muted)
 				})
-				if close.Clicked() {
-					p.closePanel()
+				if hide.Clicked() {
+					u.toggleTerminal()
 				}
 			})
 			ui.Row(c).FillWidth().Grow(1).MinHeight(0).Children(func() {
-				if p.session == nil {
+				s := p.activeSession()
+				if s == nil {
 					return
 				}
-				view := p.session.View(c).Fill()
+				view := s.View(c).Fill()
 				if p.focus {
 					view.AutoFocus()
 					p.focus = false
@@ -161,12 +227,67 @@ func (u *UI) chromeTerminal(c *ui.Context, tk kitTokens) {
 		})
 }
 
+// chromeTerminalTabs draws one tab per terminal, the active one raised, and
+// the button that starts another.
+func (u *UI) chromeTerminalTabs(c *ui.Context, tk kitTokens) {
+	p := &u.term
+	// shortcut: tabs past one screen are clipped, add scrolling or a tab menu
+	// when users open many.
+	ui.Row(c).Grow(1).MinWidth(0).Gap(4).ClipX().Children(func() {
+		closing := -1
+		for i := range p.tabs {
+			active := i == p.active
+			label := u.t("terminalTab", "number", i+1)
+			b := ui.ButtonBase(c).Height(26).Padding(0, 12).Gap(6).Radius(7).
+				AlignItems(ui.Center).Shrink(0).Label(label)
+			switch {
+			case active:
+				b.Background(tk.surf)
+			case b.Hovered():
+				b.Background(tk.text.Alpha(.05))
+			}
+			b.Children(func() {
+				icon, text := tk.muted, tk.muted
+				if active {
+					icon, text = tk.accent, tk.text
+				}
+				ui.Icon(c, designicons.Terminal()).Size(13, 13).TextColor(icon)
+				ui.Text(c, label).FontSize(12).TextColor(text)
+				tabClose := ui.ButtonBase(c).Size(16, 16).Radius(4).Shrink(0).
+					Label(u.t("terminalTabClose", "number", i+1)).AlignItems(ui.Center)
+				tabClose.Children(func() {
+					ui.Icon(c, designicons.Close()).Size(11, 11).TextColor(tk.muted)
+				})
+				if tabClose.Clicked() {
+					closing = i
+				}
+			})
+			if b.Clicked() {
+				p.switchTab(i)
+			}
+		}
+		// Closing after the loop keeps range over an unchanged tabs slice.
+		if closing >= 0 {
+			p.switchTab(closing)
+			u.closeTerminalTab()
+		}
+		plus := ui.ButtonBase(c).Size(26, 26).Radius(7).Shrink(0).
+			Label(u.t("terminalNew")).AlignItems(ui.Center)
+		plus.Children(func() {
+			ui.Icon(c, designicons.Plus()).Size(12, 12).TextColor(tk.muted)
+		})
+		if plus.Clicked() {
+			u.newTerminalTab()
+		}
+	})
+}
+
 // chromeTerminalGrip is the handle on the panel's top edge. Dragging it up
 // makes the terminal taller and dragging it down shorter, within
 // terminalPanelMinHeight and terminalPanelMaxHeight.
 func (u *UI) chromeTerminalGrip(c *ui.Context, tk kitTokens) {
 	p := &u.term
-	grip := ui.Box(c).FillWidth().Height(terminalGripHeight).Shrink(0).Cursor(ui.CursorResizeNS)
+	grip := ui.Box(c).FillWidth().Height(terminalGripHeight).Shrink(0).Cursor(ui.CursorResizeNS).KeepFocus()
 	if grip.Hovered() {
 		grip.Background(tk.border)
 	}
