@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   build-macos:
-    runs-on: macos-15 # Apple Silicon runner; swap to macos-26 if you prefer
+    runs-on: macos-latest # Apple Silicon runner
     steps:
       - uses: actions/checkout@v4
 
