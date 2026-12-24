@@ -61,6 +61,9 @@ type terminalPanel struct {
 	// focus asks the active terminal for the keyboard focus once, in the
 	// frame after opening, switching or making a tab.
 	focus bool
+	// reveal scrolls the tab strip to the active tab once, in the frame
+	// after opening, switching or making a tab.
+	reveal bool
 	// tabs are the running terminals, in the order the tab strip shows
 	// them; none while the panel has never opened.
 	tabs []terminalSession
@@ -97,7 +100,7 @@ func (p *terminalPanel) openTab(dir string) error {
 		return err
 	}
 	p.tabs = append(p.tabs, s)
-	p.active, p.focus = len(p.tabs)-1, true
+	p.active, p.focus, p.reveal = len(p.tabs)-1, true, true
 	return nil
 }
 
@@ -106,7 +109,7 @@ func (p *terminalPanel) switchTab(i int) {
 	if i < 0 || i >= len(p.tabs) || i == p.active {
 		return
 	}
-	p.active, p.focus = i, true
+	p.active, p.focus, p.reveal = i, true, true
 }
 
 // closeTab ends the active terminal and shows its neighbour; the last one
@@ -121,13 +124,13 @@ func (p *terminalPanel) closeTab() {
 		return
 	}
 	p.active = min(p.active, len(p.tabs)-1)
-	p.focus = true
+	p.focus, p.reveal = true, true
 }
 
 // closePanel hides the panel and ends every terminal.
 func (p *terminalPanel) closePanel() {
 	p.open = false
-	p.focus = false
+	p.focus, p.reveal = false, false
 	p.reset()
 }
 
@@ -147,7 +150,7 @@ func (u *UI) toggleTerminal() {
 	}
 	p := &u.term
 	if p.open {
-		p.open, p.focus = false, false
+		p.open, p.focus, p.reveal = false, false, false
 		return
 	}
 	p.open = true
@@ -155,7 +158,7 @@ func (u *UI) toggleTerminal() {
 		u.newTerminalTab()
 		return
 	}
-	p.focus = true
+	p.focus, p.reveal = true, true
 }
 
 // newTerminalTab shows the panel and starts a terminal in the open worktree.
@@ -204,6 +207,14 @@ func (u *UI) chromeTerminal(c *ui.Context, tk kitTokens) {
 				AlignItems(ui.Center).Border(1, tk.border).BorderWidth(0, 0, 1, 0).
 				KeepFocus().Children(func() {
 				u.chromeTerminalTabs(c, tk)
+				plus := ui.ButtonBase(c).Size(26, 26).Radius(7).Shrink(0).
+					Label(u.t("terminalNew")).AlignItems(ui.Center)
+				plus.Children(func() {
+					ui.Icon(c, designicons.Plus()).Size(12, 12).TextColor(tk.muted)
+				})
+				if plus.Clicked() {
+					u.newTerminalTab()
+				}
 				hide := ui.ButtonBase(c).Size(26, 26).Radius(7).Shrink(0).
 					Label(u.t("terminalHide")).AlignItems(ui.Center)
 				hide.Children(func() {
@@ -220,26 +231,33 @@ func (u *UI) chromeTerminal(c *ui.Context, tk kitTokens) {
 				}
 				view := s.View(c).Fill()
 				if p.focus {
-					view.AutoFocus()
+					// Focus, not AutoFocus: every tab draws in the same slot, so
+					// switching tabs reuses the element instead of making one.
+					view.Focus()
 					p.focus = false
 				}
 			})
 		})
 }
 
-// chromeTerminalTabs draws one tab per terminal, the active one raised, and
-// the button that starts another.
+// chromeTerminalTabs draws one tab per terminal, the active one raised.
 func (u *UI) chromeTerminalTabs(c *ui.Context, tk kitTokens) {
 	p := &u.term
-	// shortcut: tabs past one screen are clipped, add scrolling or a tab menu
-	// when users open many.
-	ui.Row(c).Grow(1).MinWidth(0).Gap(4).ClipX().Children(func() {
+	// The strip scrolls sideways, so that tabs past one screen are reachable
+	// with the trackpad and the shortcuts alike.
+	ui.ScrollHorizontal(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
 		closing := -1
 		for i := range p.tabs {
 			active := i == p.active
 			label := u.t("terminalTab", "number", i+1)
 			b := ui.ButtonBase(c).Height(26).Padding(0, 12).Gap(6).Radius(7).
 				AlignItems(ui.Center).Shrink(0).Label(label)
+			if active && p.reveal {
+				// Bring the tab just chosen into view, once: in every frame it
+				// would keep the user from scrolling the strip.
+				b.ScrollIntoView()
+				p.reveal = false
+			}
 			switch {
 			case active:
 				b.Background(tk.surf)
@@ -270,14 +288,6 @@ func (u *UI) chromeTerminalTabs(c *ui.Context, tk kitTokens) {
 		if closing >= 0 {
 			p.switchTab(closing)
 			u.closeTerminalTab()
-		}
-		plus := ui.ButtonBase(c).Size(26, 26).Radius(7).Shrink(0).
-			Label(u.t("terminalNew")).AlignItems(ui.Center)
-		plus.Children(func() {
-			ui.Icon(c, designicons.Plus()).Size(12, 12).TextColor(tk.muted)
-		})
-		if plus.Clicked() {
-			u.newTerminalTab()
 		}
 	})
 }

@@ -131,6 +131,45 @@ func TestChromeTerminalInNarrowWindow(t *testing.T) {
 	}
 }
 
+func TestChromeTerminalNewButtonStaysReachable(t *testing.T) {
+	h, _ := chromeRepo(t, 700, 800)
+	log := &terminalLog{}
+	h.u.term.start = log.start
+	h.click("Terminal")
+
+	// The tabs overflow the narrow header; the new-tab button must not.
+	for range 4 {
+		h.click(h.u.t("terminalNew"))
+	}
+	if len(h.u.term.tabs) != 5 {
+		t.Fatalf("tabs %d after five presses of the new-tab button", len(h.u.term.tabs))
+	}
+}
+
+func TestChromeTerminalKeepsTheChosenTabInView(t *testing.T) {
+	h, _ := chromeRepo(t, 700, 800)
+	log := &terminalLog{}
+	h.u.term.start = log.start
+	h.click("Terminal")
+	for range 4 {
+		h.click(h.u.t("terminalNew"))
+	}
+
+	// The strip is narrower than its tabs: the one just opened is scrolled
+	// into view, so its close button is there to press.
+	h.click(h.u.t("terminalTabClose", "number", 5))
+	if len(h.u.term.tabs) != 4 || !log.made[4].closed {
+		t.Fatalf("tabs %d closed %v", len(h.u.term.tabs), log.made[4].closed)
+	}
+
+	// So is the one a shortcut chooses.
+	h.key(ui.Cmd|ui.Shift, ui.KeyBracketLeft)
+	h.click(h.u.t("terminalTabClose", "number", 3))
+	if len(h.u.term.tabs) != 3 || !log.made[2].closed {
+		t.Fatalf("tabs %d closed %v after cycling left", len(h.u.term.tabs), log.made[2].closed)
+	}
+}
+
 func TestChromeTerminalStartFailure(t *testing.T) {
 	h, _ := chromeRepo(t, 1280, 800)
 	h.u.term.start = func(string) (terminalSession, error) { return nil, errors.New("no library") }
@@ -164,6 +203,26 @@ func TestChromeTerminalOpensTabs(t *testing.T) {
 	h.click(h.u.t("terminalTab", "number", 1))
 	if h.u.term.active != 0 || !h.tt.Focused("Fake terminal") {
 		t.Fatalf("active %d after clicking the first tab", h.u.term.active)
+	}
+}
+
+func TestChromeTerminalFocusFollowsTheTab(t *testing.T) {
+	h, _ := chromeRepo(t, 1280, 800)
+	log := &terminalLog{}
+	h.u.term.start = log.start
+	h.click("Terminal")
+
+	// The summary field has the keyboard when the panel is already open.
+	h.click("Summary")
+	h.click(h.u.t("terminalNew"))
+	if !h.tt.Focused("Fake terminal") {
+		t.Fatal("a new tab did not take the keyboard focus")
+	}
+
+	h.click("Summary")
+	h.click(h.u.t("terminalTab", "number", 1))
+	if !h.tt.Focused("Fake terminal") {
+		t.Fatal("switching tabs did not take the keyboard focus")
 	}
 }
 
